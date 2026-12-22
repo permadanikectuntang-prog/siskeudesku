@@ -1,0 +1,269 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "User Profile",
+      "description": "Akun pengguna dengan peran RBAC dan keterikatan desa.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "maxLength": 200 },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "role": { "type": "string", "enum": ["super_admin", "admin_kecamatan", "operator_desa", "viewer"] },
+        "desaId": { "type": "string", "maxLength": 128 },
+        "kabupaten": { "type": "string", "maxLength": 120 },
+        "kecamatan": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "role", "createdAt", "updatedAt"]
+    },
+    "Village": {
+      "title": "Village",
+      "description": "Data identitas pemerintah desa.",
+      "type": "object",
+      "properties": {
+        "kodeDesa": { "type": "string", "maxLength": 40, "pattern": "^[a-zA-Z0-9._\\-]+$" },
+        "namaDesa": { "type": "string", "maxLength": 120 },
+        "namaKecamatan": { "type": "string", "maxLength": 120 },
+        "namaKabupaten": { "type": "string", "maxLength": 120 },
+        "kepalaDesa": { "type": "string", "maxLength": 120 },
+        "sekdes": { "type": "string", "maxLength": 120 },
+        "kaurKeuangan": { "type": "string", "maxLength": 120 },
+        "alamatKantor": { "type": "string", "maxLength": 300 },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "statusAktif": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["kodeDesa", "namaDesa", "namaKecamatan", "namaKabupaten", "ownerUid", "statusAktif", "createdAt", "updatedAt"]
+    },
+    "BudgetYearConfig": {
+      "title": "Budget Year Config",
+      "description": "Konfigurasi tahun anggaran dan penguncian validasi RAK Siskeudes 2.0.9.1.",
+      "type": "object",
+      "properties": {
+        "tahunAnggaran": { "type": "integer" },
+        "versiSiskeudes": { "type": "string", "maxLength": 30 },
+        "lockRakValidation": { "type": "boolean" },
+        "statusValidasi": { "type": "string", "enum": ["BELUM DIPERIKSA", "PERLU PERBAIKAN", "PERLU VERIFIKASI", "VALID"] },
+        "catatanKecamatan": { "type": "string", "maxLength": 1000 },
+        "updatedBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["tahunAnggaran", "versiSiskeudes", "lockRakValidation", "statusValidasi", "updatedBy", "createdAt", "updatedAt"]
+    },
+    "ParameterItem": {
+      "title": "Parameter Anggaran",
+      "description": "Master parameter kode bidang, subbidang, kegiatan, rekening (level 1-5), sumber dana, satuan, dan standar harga.",
+      "type": "object",
+      "properties": {
+        "jenis": { "type": "string", "enum": ["bidang", "subbidang", "kegiatan", "rekening", "sumber_dana", "satuan", "shs"] },
+        "kode": { "type": "string", "maxLength": 60 },
+        "nama": { "type": "string", "maxLength": 240 },
+        "parentKode": { "type": "string", "maxLength": 60 },
+        "level": { "type": "integer" },
+        "satuan": { "type": "string", "maxLength": 40 },
+        "hargaStandar": { "type": "number" },
+        "tahunAnggaran": { "type": "integer" },
+        "referensi": { "type": "string", "maxLength": 200 },
+        "updatedBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["jenis", "kode", "nama", "tahunAnggaran", "updatedBy", "createdAt", "updatedAt"]
+    },
+    "ParameterLog": {
+      "title": "Parameter Log",
+      "description": "Riwayat perubahan master parameter anggaran.",
+      "type": "object",
+      "properties": {
+        "parameterId": { "type": "string", "maxLength": 128 },
+        "aksi": { "type": "string", "enum": ["CREATE", "UPDATE", "DELETE", "IMPORT"] },
+        "ringkasan": { "type": "string", "maxLength": 300 },
+        "userEmail": { "type": "string", "maxLength": 200 },
+        "userId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["parameterId", "aksi", "ringkasan", "userEmail", "userId", "createdAt"]
+    },
+    "IncomeItem": {
+      "title": "Pendapatan Desa",
+      "description": "Rincian Pendapatan Asli Desa, Transfer, dan Lain-lain.",
+      "type": "object",
+      "properties": {
+        "kelompok": { "type": "string", "enum": ["PAD", "TRANSFER", "LAIN_LAIN"] },
+        "kodeRekening": { "type": "string", "maxLength": 60 },
+        "namaRekening": { "type": "string", "maxLength": 200 },
+        "uraian": { "type": "string", "maxLength": 240 },
+        "sumberDana": { "type": "string", "maxLength": 60 },
+        "anggaran": { "type": "number" },
+        "keterangan": { "type": "string", "maxLength": 300 },
+        "tahunAnggaran": { "type": "integer" },
+        "updatedBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["kelompok", "kodeRekening", "namaRekening", "uraian", "sumberDana", "anggaran", "tahunAnggaran", "updatedBy", "createdAt", "updatedAt"]
+    },
+    "FinancingItem": {
+      "title": "Pembiayaan Desa",
+      "description": "Penerimaan pembiayaan, pengeluaran pembiayaan, dan penyertaan modal desa.",
+      "type": "object",
+      "properties": {
+        "jenis": { "type": "string", "enum": ["PENERIMAAN", "PENGELUARAN", "PENYERTAAN_MODAL", "LAINNYA"] },
+        "kodeRekening": { "type": "string", "maxLength": 60 },
+        "namaRekening": { "type": "string", "maxLength": 200 },
+        "uraian": { "type": "string", "maxLength": 240 },
+        "anggaran": { "type": "number" },
+        "keterangan": { "type": "string", "maxLength": 300 },
+        "tahunAnggaran": { "type": "integer" },
+        "updatedBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["jenis", "kodeRekening", "namaRekening", "uraian", "anggaran", "tahunAnggaran", "updatedBy", "createdAt", "updatedAt"]
+    },
+    "ActivityItem": {
+      "title": "Kegiatan Desa",
+      "description": "Struktur Bidang -> Subbidang -> Kegiatan beserta pagu anggaran.",
+      "type": "object",
+      "properties": {
+        "kodeBidang": { "type": "string", "maxLength": 20 },
+        "namaBidang": { "type": "string", "maxLength": 160 },
+        "kodeSubbidang": { "type": "string", "maxLength": 30 },
+        "namaSubbidang": { "type": "string", "maxLength": 180 },
+        "kodeKegiatan": { "type": "string", "maxLength": 40 },
+        "namaKegiatan": { "type": "string", "maxLength": 220 },
+        "lokasi": { "type": "string", "maxLength": 160 },
+        "waktuPelaksanaan": { "type": "string", "maxLength": 100 },
+        "pelaksana": { "type": "string", "maxLength": 120 },
+        "keluaran": { "type": "string", "maxLength": 240 },
+        "pagu": { "type": "number" },
+        "sumberDana": { "type": "string", "maxLength": 60 },
+        "tahunAnggaran": { "type": "integer" },
+        "updatedBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["kodeBidang", "namaBidang", "kodeSubbidang", "namaSubbidang", "kodeKegiatan", "namaKegiatan", "pagu", "sumberDana", "tahunAnggaran", "updatedBy", "createdAt", "updatedAt"]
+    },
+    "PackageItem": {
+      "title": "Paket Kegiatan",
+      "description": "Paket pekerjaan di bawah satu kegiatan desa.",
+      "type": "object",
+      "properties": {
+        "activityId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "namaPaket": { "type": "string", "maxLength": 220 },
+        "paguPaket": { "type": "number" },
+        "sumberDana": { "type": "string", "maxLength": 60 },
+        "keterangan": { "type": "string", "maxLength": 300 },
+        "tahunAnggaran": { "type": "integer" },
+        "updatedBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["activityId", "namaPaket", "paguPaket", "sumberDana", "tahunAnggaran", "updatedBy", "createdAt", "updatedAt"]
+    },
+    "RabItem": {
+      "title": "Rincian RAB",
+      "description": "Item Rencana Anggaran Biaya per kegiatan/paket.",
+      "type": "object",
+      "properties": {
+        "activityId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "packageId": { "type": "string", "maxLength": 128 },
+        "kodeRekening": { "type": "string", "maxLength": 60 },
+        "namaRekening": { "type": "string", "maxLength": 200 },
+        "uraian": { "type": "string", "maxLength": 260 },
+        "volume": { "type": "number" },
+        "satuan": { "type": "string", "maxLength": 40 },
+        "hargaSatuan": { "type": "number" },
+        "jumlahAnggaran": { "type": "number" },
+        "sumberDana": { "type": "string", "maxLength": 60 },
+        "keterangan": { "type": "string", "maxLength": 300 },
+        "tahunAnggaran": { "type": "integer" },
+        "updatedBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["activityId", "kodeRekening", "namaRekening", "uraian", "volume", "satuan", "hargaSatuan", "jumlahAnggaran", "sumberDana", "tahunAnggaran", "updatedBy", "createdAt", "updatedAt"]
+    },
+    "RakPlan": {
+      "title": "Rencana Anggaran Kas",
+      "description": "Distribusi penarikan anggaran 12 bulan per kegiatan.",
+      "type": "object",
+      "properties": {
+        "activityId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "tahunAnggaran": { "type": "integer" },
+        "m1": { "type": "number" },
+        "m2": { "type": "number" },
+        "m3": { "type": "number" },
+        "m4": { "type": "number" },
+        "m5": { "type": "number" },
+        "m6": { "type": "number" },
+        "m7": { "type": "number" },
+        "m8": { "type": "number" },
+        "m9": { "type": "number" },
+        "m10": { "type": "number" },
+        "m11": { "type": "number" },
+        "m12": { "type": "number" },
+        "totalRak": { "type": "number" },
+        "updatedBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["activityId", "tahunAnggaran", "m1", "m2", "m3", "m4", "m5", "m6", "m7", "m8", "m9", "m10", "m11", "m12", "totalRak", "updatedBy", "createdAt", "updatedAt"]
+    },
+    "ReviewNote": {
+      "title": "Catatan Pemeriksaan Kecamatan",
+      "description": "Catatan koreksi dan tindak lanjut hasil verifikasi kecamatan.",
+      "type": "object",
+      "properties": {
+        "tahunAnggaran": { "type": "integer" },
+        "modul": { "type": "string", "maxLength": 80 },
+        "status": { "type": "string", "enum": ["VALID", "PERLU PERBAIKAN", "PERLU VERIFIKASI", "BELUM DIPERIKSA"] },
+        "catatan": { "type": "string", "maxLength": 1000 },
+        "authorUid": { "type": "string", "maxLength": 128 },
+        "authorName": { "type": "string", "maxLength": 120 },
+        "authorRole": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["tahunAnggaran", "modul", "status", "catatan", "authorUid", "authorName", "authorRole", "createdAt", "updatedAt"]
+    },
+    "AuditLog": {
+      "title": "Audit Log",
+      "description": "Jejak audit perubahan anggaran desa yang bersifat append-only.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128 },
+        "userEmail": { "type": "string", "maxLength": 200 },
+        "userRole": { "type": "string", "maxLength": 40 },
+        "villageId": { "type": "string", "maxLength": 128 },
+        "modul": { "type": "string", "maxLength": 80 },
+        "aksi": { "type": "string", "enum": ["CREATE", "UPDATE", "DELETE", "IMPORT", "EXPORT", "VALIDATE"] },
+        "targetId": { "type": "string", "maxLength": 128 },
+        "ringkasan": { "type": "string", "maxLength": 400 },
+        "sebelum": { "type": "string", "maxLength": 2000 },
+        "sesudah": { "type": "string", "maxLength": 2000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "userEmail", "userRole", "villageId", "modul", "aksi", "targetId", "ringkasan", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": { "schema": { "$ref": "#/entities/UserProfile" }, "description": "Profil pengguna dan peran RBAC (akses terbatas pemilik dan admin)." },
+    "/parameters/{paramId}": { "schema": { "$ref": "#/entities/ParameterItem" }, "description": "Master parameter kode rekening, bidang, kegiatan, sumber dana, satuan, dan SHS." },
+    "/parameter_logs/{logId}": { "schema": { "$ref": "#/entities/ParameterLog" }, "description": "Riwayat perubahan master parameter anggaran." },
+    "/villages/{villageId}": { "schema": { "$ref": "#/entities/Village" }, "description": "Master identitas pemerintah desa." },
+    "/villages/{villageId}/budgets/{budgetYear}": { "schema": { "$ref": "#/entities/BudgetYearConfig" }, "description": "Konfigurasi per tahun anggaran dan penguncian validasi RAK." },
+    "/villages/{villageId}/incomes/{incomeId}": { "schema": { "$ref": "#/entities/IncomeItem" }, "description": "Rincian pendapatan desa." },
+    "/villages/{villageId}/financings/{financingId}": { "schema": { "$ref": "#/entities/FinancingItem" }, "description": "Rincian pembiayaan desa." },
+    "/villages/{villageId}/activities/{activityId}": { "schema": { "$ref": "#/entities/ActivityItem" }, "description": "Data kegiatan desa." },
+    "/villages/{villageId}/packages/{packageId}": { "schema": { "$ref": "#/entities/PackageItem" }, "description": "Paket kegiatan desa." },
+    "/villages/{villageId}/rab_items/{itemId}": { "schema": { "$ref": "#/entities/RabItem" }, "description": "Rincian Rencana Anggaran Biaya (RAB)." },
+    "/villages/{villageId}/rak_plans/{rakId}": { "schema": { "$ref": "#/entities/RakPlan" }, "description": "Rencana Anggaran Kas (RAK) 12 bulan." },
+    "/villages/{villageId}/review_notes/{noteId}": { "schema": { "$ref": "#/entities/ReviewNote" }, "description": "Catatan koreksi dan hasil pemeriksaan kecamatan." },
+    "/audit_logs/{logId}": { "schema": { "$ref": "#/entities/AuditLog" }, "description": "Jejak audit append-only seluruh perubahan anggaran." }
+  }
+}

@@ -1,0 +1,523 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core primitives
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+    function incoming() {
+      return request.resource.data;
+    }
+    function existing() {
+      return resource.data;
+    }
+    function isSignedIn() {
+      return request.auth != null;
+    }
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+    function isBootstrappedAdmin() {
+      return isVerified() && request.auth.token.email == 'permadanikectuntang@gmail.com';
+    }
+    function userDocPath(uid) {
+      return /databases/$(database)/documents/users/$(uid);
+    }
+    function hasUserDoc() {
+      return isSignedIn() && exists(userDocPath(request.auth.uid));
+    }
+    function userRole() {
+      return hasUserDoc() ? get(userDocPath(request.auth.uid)).data.role : '';
+    }
+    function userDesaId() {
+      return hasUserDoc() ? get(userDocPath(request.auth.uid)).data.desaId : '';
+    }
+    function isSuperAdmin() {
+      return isBootstrappedAdmin() || (isVerified() && userRole() == 'super_admin');
+    }
+    function isAdminKecamatan() {
+      return isSuperAdmin() || (isVerified() && userRole() == 'admin_kecamatan');
+    }
+    function isViewer() {
+      return isSignedIn() && userRole() == 'viewer';
+    }
+    function villagePath(villageId) {
+      return /databases/$(database)/documents/villages/$(villageId);
+    }
+    function villageExists(villageId) {
+      return exists(villagePath(villageId));
+    }
+    function isVillageOwner(villageId) {
+      return isVerified() && villageExists(villageId) && (
+        get(villagePath(villageId)).data.ownerUid == request.auth.uid ||
+        (userRole() == 'operator_desa' && userDesaId() == villageId)
+      );
+    }
+    function canReadVillage(villageId) {
+      return isAdminKecamatan() || isViewer() || isVillageOwner(villageId);
+    }
+    function canWriteVillage(villageId) {
+      return isSuperAdmin() || isAdminKecamatan() || isVillageOwner(villageId);
+    }
+
+    // String & number helpers
+    function isStr(val, maxLen) {
+      return val is string && val.size() <= maxLen;
+    }
+    function isReqStr(val, maxLen) {
+      return val is string && val.size() > 0 && val.size() <= maxLen;
+    }
+    function isNonNegNum(val) {
+      return (val is int || val is float) && val >= 0;
+    }
+    function isValidYear(val) {
+      return val is int && val >= 2020 && val <= 2040;
+    }
+
+    // Validation Blueprints
+    function isValidUser(data) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'role', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'role', 'desaId', 'kabupaten', 'kecamatan', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && isReqStr(data.email, 200)
+        && isReqStr(data.displayName, 120)
+        && data.role in ['super_admin', 'admin_kecamatan', 'operator_desa', 'viewer']
+        && (!('desaId' in data) || isStr(data.desaId, 128))
+        && (!('kabupaten' in data) || isStr(data.kabupaten, 120))
+        && (!('kecamatan' in data) || isStr(data.kecamatan, 120))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidVillage(data) {
+      return data.keys().hasAll(['kodeDesa', 'namaDesa', 'namaKecamatan', 'namaKabupaten', 'ownerUid', 'statusAktif', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['kodeDesa', 'namaDesa', 'namaKecamatan', 'namaKabupaten', 'kepalaDesa', 'sekdes', 'kaurKeuangan', 'alamatKantor', 'ownerUid', 'statusAktif', 'createdAt', 'updatedAt'])
+        && isReqStr(data.kodeDesa, 40)
+        && isReqStr(data.namaDesa, 120)
+        && isReqStr(data.namaKecamatan, 120)
+        && isReqStr(data.namaKabupaten, 120)
+        && (!('kepalaDesa' in data) || isStr(data.kepalaDesa, 120))
+        && (!('sekdes' in data) || isStr(data.sekdes, 120))
+        && (!('kaurKeuangan' in data) || isStr(data.kaurKeuangan, 120))
+        && (!('alamatKantor' in data) || isStr(data.alamatKantor, 300))
+        && isValidId(data.ownerUid)
+        && data.statusAktif is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBudgetYear(data) {
+      return data.keys().hasAll(['tahunAnggaran', 'versiSiskeudes', 'lockRakValidation', 'statusValidasi', 'updatedBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['tahunAnggaran', 'versiSiskeudes', 'lockRakValidation', 'statusValidasi', 'catatanKecamatan', 'updatedBy', 'createdAt', 'updatedAt'])
+        && isValidYear(data.tahunAnggaran)
+        && isReqStr(data.versiSiskeudes, 30)
+        && data.lockRakValidation is bool
+        && data.statusValidasi in ['BELUM DIPERIKSA', 'PERLU PERBAIKAN', 'PERLU VERIFIKASI', 'VALID']
+        && (!('catatanKecamatan' in data) || isStr(data.catatanKecamatan, 1000))
+        && isValidId(data.updatedBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidParameter(data) {
+      return data.keys().hasAll(['jenis', 'kode', 'nama', 'tahunAnggaran', 'updatedBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['jenis', 'kode', 'nama', 'parentKode', 'level', 'satuan', 'hargaStandar', 'tahunAnggaran', 'referensi', 'updatedBy', 'createdAt', 'updatedAt'])
+        && data.jenis in ['bidang', 'subbidang', 'kegiatan', 'rekening', 'sumber_dana', 'satuan', 'shs']
+        && isReqStr(data.kode, 60)
+        && isReqStr(data.nama, 240)
+        && (!('parentKode' in data) || isStr(data.parentKode, 60))
+        && (!('level' in data) || (data.level is int && data.level >= 1 && data.level <= 5))
+        && (!('satuan' in data) || isStr(data.satuan, 40))
+        && (!('hargaStandar' in data) || isNonNegNum(data.hargaStandar))
+        && isValidYear(data.tahunAnggaran)
+        && (!('referensi' in data) || isStr(data.referensi, 200))
+        && isValidId(data.updatedBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidParameterLog(data) {
+      return data.keys().hasAll(['parameterId', 'aksi', 'ringkasan', 'userEmail', 'userId', 'createdAt'])
+        && data.keys().hasOnly(['parameterId', 'aksi', 'ringkasan', 'userEmail', 'userId', 'createdAt'])
+        && isReqStr(data.parameterId, 128)
+        && data.aksi in ['CREATE', 'UPDATE', 'DELETE', 'IMPORT']
+        && isReqStr(data.ringkasan, 300)
+        && isReqStr(data.userEmail, 200)
+        && isValidId(data.userId)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidIncome(data) {
+      return data.keys().hasAll(['kelompok', 'kodeRekening', 'namaRekening', 'uraian', 'sumberDana', 'anggaran', 'tahunAnggaran', 'updatedBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['kelompok', 'kodeRekening', 'namaRekening', 'uraian', 'sumberDana', 'anggaran', 'keterangan', 'tahunAnggaran', 'updatedBy', 'createdAt', 'updatedAt'])
+        && data.kelompok in ['PAD', 'TRANSFER', 'LAIN_LAIN']
+        && isReqStr(data.kodeRekening, 60)
+        && isReqStr(data.namaRekening, 200)
+        && isReqStr(data.uraian, 240)
+        && isReqStr(data.sumberDana, 60)
+        && isNonNegNum(data.anggaran)
+        && (!('keterangan' in data) || isStr(data.keterangan, 300))
+        && isValidYear(data.tahunAnggaran)
+        && isValidId(data.updatedBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidFinancing(data) {
+      return data.keys().hasAll(['jenis', 'kodeRekening', 'namaRekening', 'uraian', 'anggaran', 'tahunAnggaran', 'updatedBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['jenis', 'kodeRekening', 'namaRekening', 'uraian', 'anggaran', 'keterangan', 'tahunAnggaran', 'updatedBy', 'createdAt', 'updatedAt'])
+        && data.jenis in ['PENERIMAAN', 'PENGELUARAN', 'PENYERTAAN_MODAL', 'LAINNYA']
+        && isReqStr(data.kodeRekening, 60)
+        && isReqStr(data.namaRekening, 200)
+        && isReqStr(data.uraian, 240)
+        && isNonNegNum(data.anggaran)
+        && (!('keterangan' in data) || isStr(data.keterangan, 300))
+        && isValidYear(data.tahunAnggaran)
+        && isValidId(data.updatedBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidActivity(data) {
+      return data.keys().hasAll(['kodeBidang', 'namaBidang', 'kodeSubbidang', 'namaSubbidang', 'kodeKegiatan', 'namaKegiatan', 'pagu', 'sumberDana', 'tahunAnggaran', 'updatedBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['kodeBidang', 'namaBidang', 'kodeSubbidang', 'namaSubbidang', 'kodeKegiatan', 'namaKegiatan', 'lokasi', 'waktuPelaksanaan', 'pelaksana', 'keluaran', 'pagu', 'sumberDana', 'tahunAnggaran', 'updatedBy', 'createdAt', 'updatedAt'])
+        && isReqStr(data.kodeBidang, 20)
+        && isReqStr(data.namaBidang, 160)
+        && isReqStr(data.kodeSubbidang, 30)
+        && isReqStr(data.namaSubbidang, 180)
+        && isReqStr(data.kodeKegiatan, 40)
+        && isReqStr(data.namaKegiatan, 220)
+        && (!('lokasi' in data) || isStr(data.lokasi, 160))
+        && (!('waktuPelaksanaan' in data) || isStr(data.waktuPelaksanaan, 100))
+        && (!('pelaksana' in data) || isStr(data.pelaksana, 120))
+        && (!('keluaran' in data) || isStr(data.keluaran, 240))
+        && isNonNegNum(data.pagu)
+        && isReqStr(data.sumberDana, 60)
+        && isValidYear(data.tahunAnggaran)
+        && isValidId(data.updatedBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPackage(data) {
+      return data.keys().hasAll(['activityId', 'namaPaket', 'paguPaket', 'sumberDana', 'tahunAnggaran', 'updatedBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['activityId', 'namaPaket', 'paguPaket', 'sumberDana', 'keterangan', 'tahunAnggaran', 'updatedBy', 'createdAt', 'updatedAt'])
+        && isValidId(data.activityId)
+        && isReqStr(data.namaPaket, 220)
+        && isNonNegNum(data.paguPaket)
+        && isReqStr(data.sumberDana, 60)
+        && (!('keterangan' in data) || isStr(data.keterangan, 300))
+        && isValidYear(data.tahunAnggaran)
+        && isValidId(data.updatedBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRabItem(data) {
+      return data.keys().hasAll(['activityId', 'kodeRekening', 'namaRekening', 'uraian', 'volume', 'satuan', 'hargaSatuan', 'jumlahAnggaran', 'sumberDana', 'tahunAnggaran', 'updatedBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['activityId', 'packageId', 'kodeRekening', 'namaRekening', 'uraian', 'volume', 'satuan', 'hargaSatuan', 'jumlahAnggaran', 'sumberDana', 'keterangan', 'tahunAnggaran', 'updatedBy', 'createdAt', 'updatedAt'])
+        && isValidId(data.activityId)
+        && (!('packageId' in data) || isStr(data.packageId, 128))
+        && isReqStr(data.kodeRekening, 60)
+        && isReqStr(data.namaRekening, 200)
+        && isReqStr(data.uraian, 260)
+        && isNonNegNum(data.volume)
+        && isReqStr(data.satuan, 40)
+        && isNonNegNum(data.hargaSatuan)
+        && isNonNegNum(data.jumlahAnggaran)
+        && isReqStr(data.sumberDana, 60)
+        && (!('keterangan' in data) || isStr(data.keterangan, 300))
+        && isValidYear(data.tahunAnggaran)
+        && isValidId(data.updatedBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRakPlan(data) {
+      return data.keys().hasAll(['activityId', 'tahunAnggaran', 'm1', 'm2', 'm3', 'm4', 'm5', 'm6', 'm7', 'm8', 'm9', 'm10', 'm11', 'm12', 'totalRak', 'updatedBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['activityId', 'tahunAnggaran', 'm1', 'm2', 'm3', 'm4', 'm5', 'm6', 'm7', 'm8', 'm9', 'm10', 'm11', 'm12', 'totalRak', 'updatedBy', 'createdAt', 'updatedAt'])
+        && isValidId(data.activityId)
+        && isValidYear(data.tahunAnggaran)
+        && isNonNegNum(data.m1) && isNonNegNum(data.m2) && isNonNegNum(data.m3) && isNonNegNum(data.m4)
+        && isNonNegNum(data.m5) && isNonNegNum(data.m6) && isNonNegNum(data.m7) && isNonNegNum(data.m8)
+        && isNonNegNum(data.m9) && isNonNegNum(data.m10) && isNonNegNum(data.m11) && isNonNegNum(data.m12)
+        && isNonNegNum(data.totalRak)
+        && isValidId(data.updatedBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidReviewNote(data) {
+      return data.keys().hasAll(['tahunAnggaran', 'modul', 'status', 'catatan', 'authorUid', 'authorName', 'authorRole', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['tahunAnggaran', 'modul', 'status', 'catatan', 'authorUid', 'authorName', 'authorRole', 'createdAt', 'updatedAt'])
+        && isValidYear(data.tahunAnggaran)
+        && isReqStr(data.modul, 80)
+        && data.status in ['VALID', 'PERLU PERBAIKAN', 'PERLU VERIFIKASI', 'BELUM DIPERIKSA']
+        && isReqStr(data.catatan, 1000)
+        && isValidId(data.authorUid)
+        && isReqStr(data.authorName, 120)
+        && isReqStr(data.authorRole, 40)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasAll(['userId', 'userEmail', 'userRole', 'villageId', 'modul', 'aksi', 'targetId', 'ringkasan', 'createdAt'])
+        && data.keys().hasOnly(['userId', 'userEmail', 'userRole', 'villageId', 'modul', 'aksi', 'targetId', 'ringkasan', 'sebelum', 'sesudah', 'createdAt'])
+        && isValidId(data.userId)
+        && isReqStr(data.userEmail, 200)
+        && isReqStr(data.userRole, 40)
+        && isReqStr(data.villageId, 128)
+        && isReqStr(data.modul, 80)
+        && data.aksi in ['CREATE', 'UPDATE', 'DELETE', 'IMPORT', 'EXPORT', 'VALIDATE']
+        && isReqStr(data.targetId, 128)
+        && isReqStr(data.ringkasan, 400)
+        && (!('sebelum' in data) || isStr(data.sebelum, 2000))
+        && (!('sesudah' in data) || isStr(data.sesudah, 2000))
+        && data.createdAt is timestamp;
+    }
+
+    // Users collection (PII protected: owner or admin only)
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdminKecamatan());
+      allow list: if isAdminKecamatan();
+      allow create: if isVerified() && isValidId(userId) && isValidUser(incoming())
+        && incoming().uid == request.auth.uid
+        && userId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          (isBootstrappedAdmin() && incoming().role == 'super_admin') ||
+          (!isBootstrappedAdmin() && incoming().role in ['operator_desa', 'viewer'])
+        );
+      allow update: if isVerified() && isValidId(userId) && isValidUser(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isSuperAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'role', 'desaId', 'kabupaten', 'kecamatan', 'updatedAt'])) ||
+          (request.auth.uid == userId && incoming().role == existing().role && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'desaId', 'kabupaten', 'kecamatan', 'updatedAt']))
+        );
+      allow delete: if isSuperAdmin() && isValidId(userId);
+    }
+
+    // Parameter Anggaran master data
+    match /parameters/{paramId} {
+      allow get: if isSignedIn() && isValidId(paramId);
+      allow list: if isSignedIn() && resource.data.tahunAnggaran >= 2020;
+      allow create: if isVerified() && isValidId(paramId) && isValidParameter(incoming())
+        && incoming().updatedBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (isAdminKecamatan() || userRole() == 'operator_desa');
+      allow update: if isVerified() && isValidId(paramId) && isValidParameter(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().updatedBy == request.auth.uid
+        && incoming().diff(existing()).affectedKeys().hasOnly(['jenis', 'kode', 'nama', 'parentKode', 'level', 'satuan', 'hargaStandar', 'tahunAnggaran', 'referensi', 'updatedBy', 'updatedAt'])
+        && (isAdminKecamatan() || userRole() == 'operator_desa');
+      allow delete: if isAdminKecamatan() && isValidId(paramId);
+    }
+
+    // Parameter change logs (append-only, tightened)
+    match /parameter_logs/{logId} {
+      allow get: if isSignedIn() && isValidId(logId) && (isAdminKecamatan() || resource.data.userId == request.auth.uid);
+      allow list: if isSignedIn() && (isAdminKecamatan() || resource.data.userId == request.auth.uid);
+      allow create: if isVerified() && isValidId(logId) && isValidParameterLog(incoming())
+        && incoming().userId == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    // Villages master collection
+    match /villages/{villageId} {
+      allow get: if isSignedIn() && isValidId(villageId) && canReadVillage(villageId);
+      allow list: if isSignedIn() && (isAdminKecamatan() || isViewer() || resource.data.ownerUid == request.auth.uid);
+      allow create: if isVerified() && isValidId(villageId) && isValidVillage(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          isAdminKecamatan() ||
+          (userRole() == 'operator_desa' && incoming().ownerUid == request.auth.uid)
+        );
+      allow update: if isVerified() && isValidId(villageId) && isValidVillage(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['kodeDesa', 'namaDesa', 'namaKecamatan', 'namaKabupaten', 'kepalaDesa', 'sekdes', 'kaurKeuangan', 'alamatKantor', 'statusAktif', 'updatedAt'])
+        && canWriteVillage(villageId);
+      allow delete: if isSuperAdmin() && isValidId(villageId);
+
+      // Budget year config subcollection
+      match /budgets/{budgetYear} {
+        allow get: if isSignedIn() && isValidId(budgetYear) && canReadVillage(villageId);
+        allow list: if isSignedIn() && canReadVillage(villageId) && resource.data.tahunAnggaran >= 2020;
+        allow create: if isVerified() && isValidId(budgetYear) && isValidBudgetYear(incoming())
+          && villageExists(villageId)
+          && incoming().updatedBy == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && canWriteVillage(villageId);
+        allow update: if isVerified() && isValidId(budgetYear) && isValidBudgetYear(incoming())
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().updatedBy == request.auth.uid
+          && incoming().diff(existing()).affectedKeys().hasOnly(['versiSiskeudes', 'lockRakValidation', 'statusValidasi', 'catatanKecamatan', 'updatedBy', 'updatedAt'])
+          && canWriteVillage(villageId);
+        allow delete: if isSuperAdmin() && isValidId(budgetYear);
+      }
+
+      // Incomes
+      match /incomes/{incomeId} {
+        allow get: if isSignedIn() && isValidId(incomeId) && canReadVillage(villageId);
+        allow list: if isSignedIn() && canReadVillage(villageId) && resource.data.tahunAnggaran >= 2020;
+        allow create: if isVerified() && isValidId(incomeId) && isValidIncome(incoming())
+          && villageExists(villageId)
+          && incoming().updatedBy == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && canWriteVillage(villageId);
+        allow update: if isVerified() && isValidId(incomeId) && isValidIncome(incoming())
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().updatedBy == request.auth.uid
+          && incoming().diff(existing()).affectedKeys().hasOnly(['kelompok', 'kodeRekening', 'namaRekening', 'uraian', 'sumberDana', 'anggaran', 'keterangan', 'tahunAnggaran', 'updatedBy', 'updatedAt'])
+          && canWriteVillage(villageId);
+        allow delete: if isVerified() && isValidId(incomeId) && canWriteVillage(villageId);
+      }
+
+      // Financings
+      match /financings/{financingId} {
+        allow get: if isSignedIn() && isValidId(financingId) && canReadVillage(villageId);
+        allow list: if isSignedIn() && canReadVillage(villageId) && resource.data.tahunAnggaran >= 2020;
+        allow create: if isVerified() && isValidId(financingId) && isValidFinancing(incoming())
+          && villageExists(villageId)
+          && incoming().updatedBy == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && canWriteVillage(villageId);
+        allow update: if isVerified() && isValidId(financingId) && isValidFinancing(incoming())
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().updatedBy == request.auth.uid
+          && incoming().diff(existing()).affectedKeys().hasOnly(['jenis', 'kodeRekening', 'namaRekening', 'uraian', 'anggaran', 'keterangan', 'tahunAnggaran', 'updatedBy', 'updatedAt'])
+          && canWriteVillage(villageId);
+        allow delete: if isVerified() && isValidId(financingId) && canWriteVillage(villageId);
+      }
+
+      // Activities
+      match /activities/{activityId} {
+        allow get: if isSignedIn() && isValidId(activityId) && canReadVillage(villageId);
+        allow list: if isSignedIn() && canReadVillage(villageId) && resource.data.tahunAnggaran >= 2020;
+        allow create: if isVerified() && isValidId(activityId) && isValidActivity(incoming())
+          && villageExists(villageId)
+          && incoming().updatedBy == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && canWriteVillage(villageId);
+        allow update: if isVerified() && isValidId(activityId) && isValidActivity(incoming())
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().updatedBy == request.auth.uid
+          && incoming().diff(existing()).affectedKeys().hasOnly(['kodeBidang', 'namaBidang', 'kodeSubbidang', 'namaSubbidang', 'kodeKegiatan', 'namaKegiatan', 'lokasi', 'waktuPelaksanaan', 'pelaksana', 'keluaran', 'pagu', 'sumberDana', 'tahunAnggaran', 'updatedBy', 'updatedAt'])
+          && canWriteVillage(villageId);
+        allow delete: if isVerified() && isValidId(activityId) && canWriteVillage(villageId);
+      }
+
+      // Packages
+      match /packages/{packageId} {
+        allow get: if isSignedIn() && isValidId(packageId) && canReadVillage(villageId);
+        allow list: if isSignedIn() && canReadVillage(villageId) && resource.data.tahunAnggaran >= 2020;
+        allow create: if isVerified() && isValidId(packageId) && isValidPackage(incoming())
+          && villageExists(villageId)
+          && incoming().updatedBy == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && canWriteVillage(villageId);
+        allow update: if isVerified() && isValidId(packageId) && isValidPackage(incoming())
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().updatedBy == request.auth.uid
+          && incoming().diff(existing()).affectedKeys().hasOnly(['activityId', 'namaPaket', 'paguPaket', 'sumberDana', 'keterangan', 'tahunAnggaran', 'updatedBy', 'updatedAt'])
+          && canWriteVillage(villageId);
+        allow delete: if isVerified() && isValidId(packageId) && canWriteVillage(villageId);
+      }
+
+      // RAB Items
+      match /rab_items/{itemId} {
+        allow get: if isSignedIn() && isValidId(itemId) && canReadVillage(villageId);
+        allow list: if isSignedIn() && canReadVillage(villageId) && resource.data.tahunAnggaran >= 2020;
+        allow create: if isVerified() && isValidId(itemId) && isValidRabItem(incoming())
+          && villageExists(villageId)
+          && incoming().updatedBy == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && canWriteVillage(villageId);
+        allow update: if isVerified() && isValidId(itemId) && isValidRabItem(incoming())
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().updatedBy == request.auth.uid
+          && incoming().diff(existing()).affectedKeys().hasOnly(['activityId', 'packageId', 'kodeRekening', 'namaRekening', 'uraian', 'volume', 'satuan', 'hargaSatuan', 'jumlahAnggaran', 'sumberDana', 'keterangan', 'tahunAnggaran', 'updatedBy', 'updatedAt'])
+          && canWriteVillage(villageId);
+        allow delete: if isVerified() && isValidId(itemId) && canWriteVillage(villageId);
+      }
+
+      // RAK Plans
+      match /rak_plans/{rakId} {
+        allow get: if isSignedIn() && isValidId(rakId) && canReadVillage(villageId);
+        allow list: if isSignedIn() && canReadVillage(villageId) && resource.data.tahunAnggaran >= 2020;
+        allow create: if isVerified() && isValidId(rakId) && isValidRakPlan(incoming())
+          && villageExists(villageId)
+          && incoming().updatedBy == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && canWriteVillage(villageId);
+        allow update: if isVerified() && isValidId(rakId) && isValidRakPlan(incoming())
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().updatedBy == request.auth.uid
+          && incoming().diff(existing()).affectedKeys().hasOnly(['m1', 'm2', 'm3', 'm4', 'm5', 'm6', 'm7', 'm8', 'm9', 'm10', 'm11', 'm12', 'totalRak', 'tahunAnggaran', 'updatedBy', 'updatedAt'])
+          && canWriteVillage(villageId);
+        allow delete: if isVerified() && isValidId(rakId) && canWriteVillage(villageId);
+      }
+
+      // Review Notes from Kecamatan
+      match /review_notes/{noteId} {
+        allow get: if isSignedIn() && isValidId(noteId) && canReadVillage(villageId);
+        allow list: if isSignedIn() && canReadVillage(villageId) && resource.data.tahunAnggaran >= 2020;
+        allow create: if isVerified() && isValidId(noteId) && isValidReviewNote(incoming())
+          && villageExists(villageId)
+          && incoming().authorUid == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && (isAdminKecamatan() || isVillageOwner(villageId));
+        allow update: if isVerified() && isValidId(noteId) && isValidReviewNote(incoming())
+          && incoming().authorUid == existing().authorUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['modul', 'status', 'catatan', 'updatedAt'])
+          && (isAdminKecamatan() || existing().authorUid == request.auth.uid);
+        allow delete: if isAdminKecamatan() && isValidId(noteId);
+      }
+    }
+
+    // Immutable Audit Logs
+    match /audit_logs/{logId} {
+      allow get: if isSignedIn() && isValidId(logId) && (isAdminKecamatan() || resource.data.userId == request.auth.uid);
+      allow list: if isSignedIn() && (isAdminKecamatan() || resource.data.userId == request.auth.uid);
+      allow create: if isVerified() && isValidId(logId) && isValidAuditLog(incoming())
+        && incoming().userId == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    // Connectivity probe
+    match /test/connection {
+      allow get: if true;
+    }
+  }
+}

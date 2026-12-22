@@ -1,0 +1,6 @@
+{
+  "name": "E-ANGGARAN DESA – SIMULATOR APBDESA",
+  "description": "Aplikasi Simulasi, Penyusunan, Pemeriksaan, dan Validasi Anggaran Desa pendamping SISKEUDES Versi 2.0.9.1.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

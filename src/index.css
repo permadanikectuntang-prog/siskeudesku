@@ -1,0 +1,38 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+  --color-gov-green: #14452F;
+  --color-gov-green-hover: #0F3524;
+  --color-gov-green-soft: #EBF2EE;
+  --color-gov-canvas: #F4F6F5;
+  --color-gov-border: #DCE3DF;
+  --color-gov-ink: #14201B;
+  --color-gov-muted: #506159;
+}
+
+@layer base {
+  html,
+  body {
+    font-family: var(--font-sans);
+    background-color: var(--color-gov-canvas);
+    color: var(--color-gov-ink);
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+@media print {
+  aside,
+  header,
+  .no-print {
+    display: none !important;
+  }
+  main {
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+}
