@@ -23,6 +23,7 @@ import {
   extractErrorMessage,
   formatTanggalWaktuIndonesia,
 } from '../utils/formatters';
+import { authEmailToLabel } from '../utils/authHelpers';
 import { PageHeader } from './UiPrimitives';
 
 export function PengaturanView({
@@ -189,7 +190,9 @@ export function PengaturanView({
                         {formatTanggalWaktuIndonesia(l.createdAt)}
                       </td>
                       <td className="px-4 py-2.5 text-xs">
-                        <span className="block font-medium text-[#14201B]">{l.userEmail}</span>
+                        <span className="block font-medium text-[#14201B]">
+                          {authEmailToLabel(l.userEmail)}
+                        </span>
                         <span className="text-[11px] text-[#60726A]">
                           {ROLE_LABELS[l.userRole] || l.userRole}
                         </span>
@@ -214,7 +217,7 @@ export function PengaturanView({
             <table className="w-full text-sm">
               <thead>
                 <tr className="bg-[#F9FBFA] border-b border-[#DCE3DF] text-left text-xs font-medium text-[#506159]">
-                  <th className="px-4 py-3">Nama & Email</th>
+                  <th className="px-4 py-3">Nama & Akun</th>
                   <th className="px-4 py-3">Peran (RBAC)</th>
                   <th className="px-4 py-3">Kewenangan Desa</th>
                 </tr>
@@ -224,7 +227,7 @@ export function PengaturanView({
                   <tr key={u.uid}>
                     <td className="px-4 py-3">
                       <p className="text-xs font-semibold text-[#14201B]">{u.displayName}</p>
-                      <p className="text-[11px] text-[#60726A]">{u.email}</p>
+                      <p className="text-[11px] text-[#60726A]">{authEmailToLabel(u.email)}</p>
                     </td>
                     <td className="px-4 py-3">
                       <select

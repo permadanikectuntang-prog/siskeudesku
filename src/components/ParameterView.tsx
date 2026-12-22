@@ -22,6 +22,7 @@ import {
   exportToExcel,
   parseSpreadsheetFile,
 } from '../utils/exportUtils';
+import { authEmailToLabel } from '../utils/authHelpers';
 import {
   extractErrorMessage,
   formatRupiah,
@@ -587,7 +588,9 @@ export function ParameterView({
                         {formatTanggalWaktuIndonesia(l.createdAt)}
                       </td>
                       <td className="px-4 py-2.5 text-xs font-medium text-[#14201B]">{l.aksi}</td>
-                      <td className="px-4 py-2.5 text-xs text-[#506159]">{l.userEmail}</td>
+                      <td className="px-4 py-2.5 text-xs text-[#506159]">
+                        {authEmailToLabel(l.userEmail)}
+                      </td>
                       <td className="px-4 py-2.5 text-xs text-[#14201B]">{l.ringkasan}</td>
                     </tr>
                   ))

@@ -1,5 +1,11 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { onAuthStateChanged, signInWithPopup, signOut } from 'firebase/auth';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  createUserWithEmailAndPassword,
+  onAuthStateChanged,
+  signInWithEmailAndPassword,
+  signOut,
+  updateProfile,
+} from 'firebase/auth';
 import {
   ArrowLeftRight,
   BarChart3,
@@ -20,7 +26,7 @@ import {
   TrendingUp,
   X,
 } from 'lucide-react';
-import { auth, googleProvider, testConnection } from './firebase';
+import { auth, testConnection } from './firebase';
 import type {
   ActivityItem,
   BudgetYearConfig,
@@ -41,15 +47,25 @@ import {
   listParameters,
   listVillages,
   loadVillageBudgetData,
+  registerVillageAccount,
   seedSampleParameters,
   seedSampleVillageBudget,
 } from './services/firestoreService';
 import { computeBudgetSummary } from './utils/budgetEngine';
 import { runBudgetValidation } from './utils/validationEngine';
 import { exportReportToExcel, generatePdfReport } from './utils/exportUtils';
+import {
+  formatVillageDisplayName,
+  mapFirebaseAuthError,
+  usernameToAuthEmail,
+} from './utils/authHelpers';
 import { extractErrorMessage } from './utils/formatters';
 import { ErrorBoundary } from './components/ErrorBoundary';
-import { LoginView } from './components/LoginView';
+import {
+  LoginView,
+  type LoginPayload,
+  type RegisterVillagePayload,
+} from './components/LoginView';
 import { DashboardView } from './components/DashboardView';
 import { DataDesaView } from './components/DataDesaView';
 import { ParameterView } from './components/ParameterView';
@@ -117,6 +133,7 @@ function AppShell() {
   const [user, setUser] = useState<UserProfile | null>(null);
   const [loginLoading, setLoginLoading] = useState(false);
   const [loginError, setLoginError] = useState('');
+  const isRegisteringRef = useRef(false);
 
   const [activeMenu, setActiveMenu] = useState<MenuKey>('dashboard');
   const [rabFocusActivityId, setRabFocusActivityId] = useState<string | undefined>(undefined);
@@ -155,6 +172,10 @@ function AppShell() {
         setAuthReady(true);
         return;
       }
+      if (isRegisteringRef.current) {
+        setAuthReady(true);
+        return;
+      }
       try {
         const profile = await ensureUserProfile({
           uid: fbUser.uid,
@@ -163,7 +184,7 @@ function AppShell() {
         });
         setUser(profile);
       } catch (err) {
-        setLoginError(extractErrorMessage(err));
+        setLoginError(mapFirebaseAuthError(err));
         setUser(null);
       } finally {
         setAuthReady(true);
@@ -240,14 +261,62 @@ function AppShell() {
     }
   }, [user, selectedVillageId, tahunAnggaran, refreshBudget]);
 
-  const handleSignIn = async () => {
+  const handleLogin = async (payload: LoginPayload) => {
     setLoginLoading(true);
     setLoginError('');
     try {
-      await signInWithPopup(auth, googleProvider);
+      const authEmail = usernameToAuthEmail(payload.username);
+      if (!authEmail) {
+        setLoginError('Masukkan Nama Desa yang valid (contoh: Bringin atau Desa Bringin).');
+        return;
+      }
+      if (!payload.password.trim()) {
+        setLoginError('Masukkan Kode Desa sebagai password.');
+        return;
+      }
+      await signInWithEmailAndPassword(auth, authEmail, payload.password);
     } catch (err) {
-      setLoginError(extractErrorMessage(err));
+      setLoginError(mapFirebaseAuthError(err));
     } finally {
+      setLoginLoading(false);
+    }
+  };
+
+  const handleRegister = async (payload: RegisterVillagePayload) => {
+    setLoginLoading(true);
+    setLoginError('');
+    const authEmail = usernameToAuthEmail(payload.namaDesa);
+    if (!authEmail) {
+      setLoginError('Format Nama Desa tidak valid. Gunakan huruf atau angka.');
+      setLoginLoading(false);
+      return;
+    }
+    if (payload.kodeDesa.length < 6) {
+      setLoginError('Kode Desa (password) minimal 6 karakter sesuai ketentuan autentikasi.');
+      setLoginLoading(false);
+      return;
+    }
+
+    isRegisteringRef.current = true;
+    try {
+      const displayName = formatVillageDisplayName(payload.namaDesa);
+      const cred = await createUserWithEmailAndPassword(auth, authEmail, payload.kodeDesa);
+      await updateProfile(cred.user, { displayName });
+      const { user: profile, villageId } = await registerVillageAccount(
+        {
+          uid: cred.user.uid,
+          email: cred.user.email,
+          displayName,
+        },
+        payload
+      );
+      setSelectedVillageId(villageId);
+      setUser(profile);
+      notify('success', `Akun ${displayName} berhasil didaftarkan.`);
+    } catch (err) {
+      setLoginError(mapFirebaseAuthError(err));
+    } finally {
+      isRegisteringRef.current = false;
       setLoginLoading(false);
     }
   };
@@ -348,9 +417,11 @@ function AppShell() {
   if (!user) {
     return (
       <LoginView
-        onSignIn={handleSignIn}
+        onLogin={handleLogin}
+        onRegister={handleRegister}
         loading={loginLoading}
         error={loginError}
+        onClearError={() => setLoginError('')}
       />
     );
   }

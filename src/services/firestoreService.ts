@@ -34,14 +34,23 @@ import type {
 } from '../types';
 import { BOOTSTRAPPED_ADMIN_EMAIL } from '../types';
 import { safeId, safeJsonPreview, truncateStr } from '../utils/formatters';
+import { authEmailToLabel, formatVillageDisplayName } from '../utils/authHelpers';
 import { SAMPLE_PARAMETERS } from '../utils/sampleData';
 
 // ======================== USER PROFILE ========================
-export async function ensureUserProfile(authUser: {
-  uid: string;
-  email: string | null;
-  displayName: string | null;
-}): Promise<UserProfile> {
+export async function ensureUserProfile(
+  authUser: {
+    uid: string;
+    email: string | null;
+    displayName: string | null;
+  },
+  initialMeta?: {
+    displayName?: string;
+    desaId?: string;
+    kabupaten?: string;
+    kecamatan?: string;
+  }
+): Promise<UserProfile> {
   const path = `users/${authUser.uid}`;
   try {
     const ref = doc(db, 'users', authUser.uid);
@@ -54,14 +63,18 @@ export async function ensureUserProfile(authUser: {
     const isBootstrap = email.toLowerCase() === BOOTSTRAPPED_ADMIN_EMAIL.toLowerCase();
     const role: UserRole = isBootstrap ? 'super_admin' : 'operator_desa';
 
+    const fallbackName = authEmailToLabel(email);
     const profileData = {
       uid: authUser.uid,
       email: truncateStr(email, 200),
-      displayName: truncateStr(authUser.displayName || email.split('@')[0] || 'Pengguna', 120),
+      displayName: truncateStr(
+        initialMeta?.displayName || authUser.displayName || fallbackName || 'Pengguna',
+        120
+      ),
       role,
-      desaId: '',
-      kabupaten: 'Kabupaten Semarang',
-      kecamatan: 'Kecamatan Bringin',
+      desaId: truncateStr(initialMeta?.desaId || '', 128),
+      kabupaten: truncateStr(initialMeta?.kabupaten || 'Kabupaten Semarang', 120),
+      kecamatan: truncateStr(initialMeta?.kecamatan || 'Kecamatan Bringin', 120),
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     };
@@ -72,13 +85,97 @@ export async function ensureUserProfile(authUser: {
       email: profileData.email,
       displayName: profileData.displayName,
       role,
-      desaId: '',
+      desaId: profileData.desaId,
       kabupaten: profileData.kabupaten,
       kecamatan: profileData.kecamatan,
     };
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, path);
   }
+}
+
+export async function registerVillageAccount(
+  authUser: {
+    uid: string;
+    email: string | null;
+    displayName: string | null;
+  },
+  meta: {
+    namaDesa: string;
+    kodeDesa: string;
+    namaKecamatan: string;
+    namaKabupaten: string;
+  }
+): Promise<{ user: UserProfile; villageId: string }> {
+  const formattedDesa = formatVillageDisplayName(meta.namaDesa);
+  const kecamatan = truncateStr(meta.namaKecamatan || 'Kecamatan Bringin', 120);
+  const kabupaten = truncateStr(meta.namaKabupaten || 'Kabupaten Semarang', 120);
+  const kodeDesa = truncateStr(meta.kodeDesa, 40);
+
+  // 1. Pastikan dokumen /users/{uid} ada terlebih dahulu agar rule create /villages/{id} lolos cek userRole() == 'operator_desa'
+  const profile = await ensureUserProfile(authUser, {
+    displayName: formattedDesa,
+    kabupaten,
+    kecamatan,
+  });
+
+  // 2. Buat dokumen desa baru jika user belum memiliki desaId
+  if (profile.desaId) {
+    return { user: profile, villageId: profile.desaId };
+  }
+
+  const villageId = safeId('desa');
+  const villagePath = `villages/${villageId}`;
+  try {
+    await setDoc(doc(db, 'villages', villageId), {
+      kodeDesa,
+      namaDesa: truncateStr(formattedDesa, 120),
+      namaKecamatan: kecamatan,
+      namaKabupaten: kabupaten,
+      kepalaDesa: '',
+      sekdes: '',
+      kaurKeuangan: '',
+      alamatKantor: '',
+      ownerUid: authUser.uid,
+      statusAktif: true,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, villagePath);
+  }
+
+  // 3. Tautkan desaId ke profil user
+  await updateUserProfile(
+    authUser.uid,
+    {
+      displayName: formattedDesa,
+      desaId: villageId,
+      kecamatan,
+      kabupaten,
+    },
+    false
+  );
+
+  const updatedProfile: UserProfile = {
+    ...profile,
+    displayName: formattedDesa,
+    desaId: villageId,
+    kecamatan,
+    kabupaten,
+  };
+
+  await logAuditEvent({
+    user: updatedProfile,
+    villageId,
+    modul: 'Data Desa',
+    aksi: 'CREATE',
+    targetId: villageId,
+    ringkasan: `Registrasi akun desa baru ${formattedDesa} (${kodeDesa})`,
+    sesudah: { namaDesa: formattedDesa, kodeDesa, namaKecamatan: kecamatan, namaKabupaten: kabupaten },
+  });
+
+  return { user: updatedProfile, villageId };
 }
 
 export async function listAllUsers(): Promise<UserProfile[]> {

@@ -25,6 +25,9 @@ service cloud.firestore {
     function isBootstrappedAdmin() {
       return isVerified() && request.auth.token.email == 'permadanikectuntang@gmail.com';
     }
+    function isActiveUser() {
+      return isSignedIn();
+    }
     function userDocPath(uid) {
       return /databases/$(database)/documents/users/$(uid);
     }
@@ -38,10 +41,10 @@ service cloud.firestore {
       return hasUserDoc() ? get(userDocPath(request.auth.uid)).data.desaId : '';
     }
     function isSuperAdmin() {
-      return isBootstrappedAdmin() || (isVerified() && userRole() == 'super_admin');
+      return isBootstrappedAdmin() || (isActiveUser() && userRole() == 'super_admin');
     }
     function isAdminKecamatan() {
-      return isSuperAdmin() || (isVerified() && userRole() == 'admin_kecamatan');
+      return isSuperAdmin() || (isActiveUser() && userRole() == 'admin_kecamatan');
     }
     function isViewer() {
       return isSignedIn() && userRole() == 'viewer';
@@ -53,7 +56,7 @@ service cloud.firestore {
       return exists(villagePath(villageId));
     }
     function isVillageOwner(villageId) {
-      return isVerified() && villageExists(villageId) && (
+      return isActiveUser() && villageExists(villageId) && (
         get(villagePath(villageId)).data.ownerUid == request.auth.uid ||
         (userRole() == 'operator_desa' && userDesaId() == villageId)
       );
@@ -286,7 +289,7 @@ service cloud.firestore {
     match /users/{userId} {
       allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdminKecamatan());
       allow list: if isAdminKecamatan();
-      allow create: if isVerified() && isValidId(userId) && isValidUser(incoming())
+      allow create: if isActiveUser() && isValidId(userId) && isValidUser(incoming())
         && incoming().uid == request.auth.uid
         && userId == request.auth.uid
         && incoming().createdAt == request.time
@@ -295,7 +298,7 @@ service cloud.firestore {
           (isBootstrappedAdmin() && incoming().role == 'super_admin') ||
           (!isBootstrappedAdmin() && incoming().role in ['operator_desa', 'viewer'])
         );
-      allow update: if isVerified() && isValidId(userId) && isValidUser(incoming())
+      allow update: if isActiveUser() && isValidId(userId) && isValidUser(incoming())
         && incoming().uid == existing().uid
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
@@ -310,12 +313,12 @@ service cloud.firestore {
     match /parameters/{paramId} {
       allow get: if isSignedIn() && isValidId(paramId);
       allow list: if isSignedIn() && resource.data.tahunAnggaran >= 2020;
-      allow create: if isVerified() && isValidId(paramId) && isValidParameter(incoming())
+      allow create: if isActiveUser() && isValidId(paramId) && isValidParameter(incoming())
         && incoming().updatedBy == request.auth.uid
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
         && (isAdminKecamatan() || userRole() == 'operator_desa');
-      allow update: if isVerified() && isValidId(paramId) && isValidParameter(incoming())
+      allow update: if isActiveUser() && isValidId(paramId) && isValidParameter(incoming())
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && incoming().updatedBy == request.auth.uid
@@ -328,7 +331,7 @@ service cloud.firestore {
     match /parameter_logs/{logId} {
       allow get: if isSignedIn() && isValidId(logId) && (isAdminKecamatan() || resource.data.userId == request.auth.uid);
       allow list: if isSignedIn() && (isAdminKecamatan() || resource.data.userId == request.auth.uid);
-      allow create: if isVerified() && isValidId(logId) && isValidParameterLog(incoming())
+      allow create: if isActiveUser() && isValidId(logId) && isValidParameterLog(incoming())
         && incoming().userId == request.auth.uid
         && incoming().createdAt == request.time;
       allow update, delete: if false;
@@ -338,14 +341,14 @@ service cloud.firestore {
     match /villages/{villageId} {
       allow get: if isSignedIn() && isValidId(villageId) && canReadVillage(villageId);
       allow list: if isSignedIn() && (isAdminKecamatan() || isViewer() || resource.data.ownerUid == request.auth.uid);
-      allow create: if isVerified() && isValidId(villageId) && isValidVillage(incoming())
+      allow create: if isActiveUser() && isValidId(villageId) && isValidVillage(incoming())
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
         && (
           isAdminKecamatan() ||
           (userRole() == 'operator_desa' && incoming().ownerUid == request.auth.uid)
         );
-      allow update: if isVerified() && isValidId(villageId) && isValidVillage(incoming())
+      allow update: if isActiveUser() && isValidId(villageId) && isValidVillage(incoming())
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && incoming().diff(existing()).affectedKeys().hasOnly(['kodeDesa', 'namaDesa', 'namaKecamatan', 'namaKabupaten', 'kepalaDesa', 'sekdes', 'kaurKeuangan', 'alamatKantor', 'statusAktif', 'updatedAt'])
@@ -356,13 +359,13 @@ service cloud.firestore {
       match /budgets/{budgetYear} {
         allow get: if isSignedIn() && isValidId(budgetYear) && canReadVillage(villageId);
         allow list: if isSignedIn() && canReadVillage(villageId) && resource.data.tahunAnggaran >= 2020;
-        allow create: if isVerified() && isValidId(budgetYear) && isValidBudgetYear(incoming())
+        allow create: if isActiveUser() && isValidId(budgetYear) && isValidBudgetYear(incoming())
           && villageExists(villageId)
           && incoming().updatedBy == request.auth.uid
           && incoming().createdAt == request.time
           && incoming().updatedAt == request.time
           && canWriteVillage(villageId);
-        allow update: if isVerified() && isValidId(budgetYear) && isValidBudgetYear(incoming())
+        allow update: if isActiveUser() && isValidId(budgetYear) && isValidBudgetYear(incoming())
           && incoming().createdAt == existing().createdAt
           && incoming().updatedAt == request.time
           && incoming().updatedBy == request.auth.uid
@@ -375,127 +378,127 @@ service cloud.firestore {
       match /incomes/{incomeId} {
         allow get: if isSignedIn() && isValidId(incomeId) && canReadVillage(villageId);
         allow list: if isSignedIn() && canReadVillage(villageId) && resource.data.tahunAnggaran >= 2020;
-        allow create: if isVerified() && isValidId(incomeId) && isValidIncome(incoming())
+        allow create: if isActiveUser() && isValidId(incomeId) && isValidIncome(incoming())
           && villageExists(villageId)
           && incoming().updatedBy == request.auth.uid
           && incoming().createdAt == request.time
           && incoming().updatedAt == request.time
           && canWriteVillage(villageId);
-        allow update: if isVerified() && isValidId(incomeId) && isValidIncome(incoming())
+        allow update: if isActiveUser() && isValidId(incomeId) && isValidIncome(incoming())
           && incoming().createdAt == existing().createdAt
           && incoming().updatedAt == request.time
           && incoming().updatedBy == request.auth.uid
           && incoming().diff(existing()).affectedKeys().hasOnly(['kelompok', 'kodeRekening', 'namaRekening', 'uraian', 'sumberDana', 'anggaran', 'keterangan', 'tahunAnggaran', 'updatedBy', 'updatedAt'])
           && canWriteVillage(villageId);
-        allow delete: if isVerified() && isValidId(incomeId) && canWriteVillage(villageId);
+        allow delete: if isActiveUser() && isValidId(incomeId) && canWriteVillage(villageId);
       }
 
       // Financings
       match /financings/{financingId} {
         allow get: if isSignedIn() && isValidId(financingId) && canReadVillage(villageId);
         allow list: if isSignedIn() && canReadVillage(villageId) && resource.data.tahunAnggaran >= 2020;
-        allow create: if isVerified() && isValidId(financingId) && isValidFinancing(incoming())
+        allow create: if isActiveUser() && isValidId(financingId) && isValidFinancing(incoming())
           && villageExists(villageId)
           && incoming().updatedBy == request.auth.uid
           && incoming().createdAt == request.time
           && incoming().updatedAt == request.time
           && canWriteVillage(villageId);
-        allow update: if isVerified() && isValidId(financingId) && isValidFinancing(incoming())
+        allow update: if isActiveUser() && isValidId(financingId) && isValidFinancing(incoming())
           && incoming().createdAt == existing().createdAt
           && incoming().updatedAt == request.time
           && incoming().updatedBy == request.auth.uid
           && incoming().diff(existing()).affectedKeys().hasOnly(['jenis', 'kodeRekening', 'namaRekening', 'uraian', 'anggaran', 'keterangan', 'tahunAnggaran', 'updatedBy', 'updatedAt'])
           && canWriteVillage(villageId);
-        allow delete: if isVerified() && isValidId(financingId) && canWriteVillage(villageId);
+        allow delete: if isActiveUser() && isValidId(financingId) && canWriteVillage(villageId);
       }
 
       // Activities
       match /activities/{activityId} {
         allow get: if isSignedIn() && isValidId(activityId) && canReadVillage(villageId);
         allow list: if isSignedIn() && canReadVillage(villageId) && resource.data.tahunAnggaran >= 2020;
-        allow create: if isVerified() && isValidId(activityId) && isValidActivity(incoming())
+        allow create: if isActiveUser() && isValidId(activityId) && isValidActivity(incoming())
           && villageExists(villageId)
           && incoming().updatedBy == request.auth.uid
           && incoming().createdAt == request.time
           && incoming().updatedAt == request.time
           && canWriteVillage(villageId);
-        allow update: if isVerified() && isValidId(activityId) && isValidActivity(incoming())
+        allow update: if isActiveUser() && isValidId(activityId) && isValidActivity(incoming())
           && incoming().createdAt == existing().createdAt
           && incoming().updatedAt == request.time
           && incoming().updatedBy == request.auth.uid
           && incoming().diff(existing()).affectedKeys().hasOnly(['kodeBidang', 'namaBidang', 'kodeSubbidang', 'namaSubbidang', 'kodeKegiatan', 'namaKegiatan', 'lokasi', 'waktuPelaksanaan', 'pelaksana', 'keluaran', 'pagu', 'sumberDana', 'tahunAnggaran', 'updatedBy', 'updatedAt'])
           && canWriteVillage(villageId);
-        allow delete: if isVerified() && isValidId(activityId) && canWriteVillage(villageId);
+        allow delete: if isActiveUser() && isValidId(activityId) && canWriteVillage(villageId);
       }
 
       // Packages
       match /packages/{packageId} {
         allow get: if isSignedIn() && isValidId(packageId) && canReadVillage(villageId);
         allow list: if isSignedIn() && canReadVillage(villageId) && resource.data.tahunAnggaran >= 2020;
-        allow create: if isVerified() && isValidId(packageId) && isValidPackage(incoming())
+        allow create: if isActiveUser() && isValidId(packageId) && isValidPackage(incoming())
           && villageExists(villageId)
           && incoming().updatedBy == request.auth.uid
           && incoming().createdAt == request.time
           && incoming().updatedAt == request.time
           && canWriteVillage(villageId);
-        allow update: if isVerified() && isValidId(packageId) && isValidPackage(incoming())
+        allow update: if isActiveUser() && isValidId(packageId) && isValidPackage(incoming())
           && incoming().createdAt == existing().createdAt
           && incoming().updatedAt == request.time
           && incoming().updatedBy == request.auth.uid
           && incoming().diff(existing()).affectedKeys().hasOnly(['activityId', 'namaPaket', 'paguPaket', 'sumberDana', 'keterangan', 'tahunAnggaran', 'updatedBy', 'updatedAt'])
           && canWriteVillage(villageId);
-        allow delete: if isVerified() && isValidId(packageId) && canWriteVillage(villageId);
+        allow delete: if isActiveUser() && isValidId(packageId) && canWriteVillage(villageId);
       }
 
       // RAB Items
       match /rab_items/{itemId} {
         allow get: if isSignedIn() && isValidId(itemId) && canReadVillage(villageId);
         allow list: if isSignedIn() && canReadVillage(villageId) && resource.data.tahunAnggaran >= 2020;
-        allow create: if isVerified() && isValidId(itemId) && isValidRabItem(incoming())
+        allow create: if isActiveUser() && isValidId(itemId) && isValidRabItem(incoming())
           && villageExists(villageId)
           && incoming().updatedBy == request.auth.uid
           && incoming().createdAt == request.time
           && incoming().updatedAt == request.time
           && canWriteVillage(villageId);
-        allow update: if isVerified() && isValidId(itemId) && isValidRabItem(incoming())
+        allow update: if isActiveUser() && isValidId(itemId) && isValidRabItem(incoming())
           && incoming().createdAt == existing().createdAt
           && incoming().updatedAt == request.time
           && incoming().updatedBy == request.auth.uid
           && incoming().diff(existing()).affectedKeys().hasOnly(['activityId', 'packageId', 'kodeRekening', 'namaRekening', 'uraian', 'volume', 'satuan', 'hargaSatuan', 'jumlahAnggaran', 'sumberDana', 'keterangan', 'tahunAnggaran', 'updatedBy', 'updatedAt'])
           && canWriteVillage(villageId);
-        allow delete: if isVerified() && isValidId(itemId) && canWriteVillage(villageId);
+        allow delete: if isActiveUser() && isValidId(itemId) && canWriteVillage(villageId);
       }
 
       // RAK Plans
       match /rak_plans/{rakId} {
         allow get: if isSignedIn() && isValidId(rakId) && canReadVillage(villageId);
         allow list: if isSignedIn() && canReadVillage(villageId) && resource.data.tahunAnggaran >= 2020;
-        allow create: if isVerified() && isValidId(rakId) && isValidRakPlan(incoming())
+        allow create: if isActiveUser() && isValidId(rakId) && isValidRakPlan(incoming())
           && villageExists(villageId)
           && incoming().updatedBy == request.auth.uid
           && incoming().createdAt == request.time
           && incoming().updatedAt == request.time
           && canWriteVillage(villageId);
-        allow update: if isVerified() && isValidId(rakId) && isValidRakPlan(incoming())
+        allow update: if isActiveUser() && isValidId(rakId) && isValidRakPlan(incoming())
           && incoming().createdAt == existing().createdAt
           && incoming().updatedAt == request.time
           && incoming().updatedBy == request.auth.uid
           && incoming().diff(existing()).affectedKeys().hasOnly(['m1', 'm2', 'm3', 'm4', 'm5', 'm6', 'm7', 'm8', 'm9', 'm10', 'm11', 'm12', 'totalRak', 'tahunAnggaran', 'updatedBy', 'updatedAt'])
           && canWriteVillage(villageId);
-        allow delete: if isVerified() && isValidId(rakId) && canWriteVillage(villageId);
+        allow delete: if isActiveUser() && isValidId(rakId) && canWriteVillage(villageId);
       }
 
       // Review Notes from Kecamatan
       match /review_notes/{noteId} {
         allow get: if isSignedIn() && isValidId(noteId) && canReadVillage(villageId);
         allow list: if isSignedIn() && canReadVillage(villageId) && resource.data.tahunAnggaran >= 2020;
-        allow create: if isVerified() && isValidId(noteId) && isValidReviewNote(incoming())
+        allow create: if isActiveUser() && isValidId(noteId) && isValidReviewNote(incoming())
           && villageExists(villageId)
           && incoming().authorUid == request.auth.uid
           && incoming().createdAt == request.time
           && incoming().updatedAt == request.time
           && (isAdminKecamatan() || isVillageOwner(villageId));
-        allow update: if isVerified() && isValidId(noteId) && isValidReviewNote(incoming())
+        allow update: if isActiveUser() && isValidId(noteId) && isValidReviewNote(incoming())
           && incoming().authorUid == existing().authorUid
           && incoming().createdAt == existing().createdAt
           && incoming().updatedAt == request.time
@@ -509,7 +512,7 @@ service cloud.firestore {
     match /audit_logs/{logId} {
       allow get: if isSignedIn() && isValidId(logId) && (isAdminKecamatan() || resource.data.userId == request.auth.uid);
       allow list: if isSignedIn() && (isAdminKecamatan() || resource.data.userId == request.auth.uid);
-      allow create: if isVerified() && isValidId(logId) && isValidAuditLog(incoming())
+      allow create: if isActiveUser() && isValidId(logId) && isValidAuditLog(incoming())
         && incoming().userId == request.auth.uid
         && incoming().createdAt == request.time;
       allow update, delete: if false;
