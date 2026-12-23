@@ -26,7 +26,7 @@ service cloud.firestore {
       return isVerified() && request.auth.token.email == 'permadanikectuntang@gmail.com';
     }
     function isActiveUser() {
-      return isSignedIn();
+      return isVerified();
     }
     function userDocPath(uid) {
       return /databases/$(database)/documents/users/$(uid);

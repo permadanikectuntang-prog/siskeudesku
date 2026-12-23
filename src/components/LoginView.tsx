@@ -1,78 +1,21 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import {
   CheckSquare,
-  Eye,
-  EyeOff,
   FileSpreadsheet,
-  KeyRound,
-  LogIn,
   ShieldCheck,
   Sparkles,
-  UserPlus,
 } from 'lucide-react';
-import { normalizeVillageSlug } from '../utils/authHelpers';
-
-export interface LoginPayload {
-  username: string;
-  password: string;
-}
-
-export interface RegisterVillagePayload {
-  namaDesa: string;
-  kodeDesa: string;
-  namaKecamatan: string;
-  namaKabupaten: string;
-}
 
 export function LoginView({
-  onLogin,
-  onRegister,
+  onSignIn,
   loading,
   error,
-  onClearError,
 }: {
-  onLogin: (payload: LoginPayload) => Promise<void>;
-  onRegister: (payload: RegisterVillagePayload) => Promise<void>;
+  onSignIn: () => Promise<void>;
   loading: boolean;
   error: string;
-  onClearError: () => void;
 }) {
-  const [mode, setMode] = useState<'login' | 'register'>('login');
   const [imgFailed, setImgFailed] = useState(false);
-  const [showPassword, setShowPassword] = useState(false);
-
-  const [username, setUsername] = useState('');
-  const [password, setPassword] = useState('');
-
-  const [regNamaDesa, setRegNamaDesa] = useState('');
-  const [regKodeDesa, setRegKodeDesa] = useState('');
-  const [regKecamatan, setRegKecamatan] = useState('Kecamatan Bringin');
-  const [regKabupaten, setRegKabupaten] = useState('Kabupaten Semarang');
-
-  const switchMode = (next: 'login' | 'register') => {
-    setMode(next);
-    onClearError();
-    setShowPassword(false);
-  };
-
-  const handleLoginSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!username.trim() || !password.trim()) return;
-    await onLogin({ username: username.trim(), password: password.trim() });
-  };
-
-  const handleRegisterSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!regNamaDesa.trim() || !regKodeDesa.trim()) return;
-    await onRegister({
-      namaDesa: regNamaDesa.trim(),
-      kodeDesa: regKodeDesa.trim(),
-      namaKecamatan: regKecamatan.trim() || 'Kecamatan Bringin',
-      namaKabupaten: regKabupaten.trim() || 'Kabupaten Semarang',
-    });
-  };
-
-  const previewSlug = normalizeVillageSlug(mode === 'login' ? username : regNamaDesa);
 
   return (
     <div className="min-h-screen bg-[#F4F6F5] flex items-stretch">
@@ -96,8 +39,8 @@ export function LoginView({
             Simulasi, Pemeriksaan, dan Validasi Anggaran Desa Sebelum Input Resmi
           </h2>
           <p className="text-sm text-[#DCEAE2] max-w-lg leading-relaxed">
-            Masuk menggunakan Nama Desa sebagai username dan Kode Desa sebagai password
-            untuk memeriksa kode rekening, pagu kegiatan, RAB, dan keseimbangan RAK 12 bulan.
+            Masuk menggunakan akun email Google Anda untuk memeriksa kode rekening,
+            pagu kegiatan, RAB, dan keseimbangan RAK 12 bulan.
           </p>
         </div>
       </div>
@@ -123,39 +66,12 @@ export function LoginView({
 
         <div className="max-w-md w-full mx-auto py-8">
           <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight text-[#14201B] mb-2 text-balance">
-            {mode === 'login' ? 'Masuk Akun Desa' : 'Daftar Akun Desa Baru'}
+            Masuk ke E-ANGGARAN DESA
           </h1>
           <p className="text-sm text-[#506159] mb-6 leading-relaxed">
-            {mode === 'login'
-              ? 'Gunakan Nama Desa sebagai user dan Kode Desa sebagai password.'
-              : 'Daftarkan desa Anda sekali agar dapat langsung login menggunakan Nama Desa dan Kode Desa.'}
+            Gunakan akun email Google Anda untuk mengakses simulasi APBDesa, RAB, RAK,
+            validasi anggaran, serta laporan PDF dan Excel.
           </p>
-
-          {/* Mode Tabs */}
-          <div className="grid grid-cols-2 gap-1 p-1 bg-[#E7ECE9] rounded-lg mb-6">
-            <button
-              type="button"
-              onClick={() => switchMode('login')}
-              className={`py-2 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
-                mode === 'login'
-                  ? 'bg-white text-[#14201B]'
-                  : 'text-[#506159] hover:text-[#14201B]'
-              }`}
-            >
-              Masuk
-            </button>
-            <button
-              type="button"
-              onClick={() => switchMode('register')}
-              className={`py-2 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
-                mode === 'register'
-                  ? 'bg-white text-[#14201B]'
-                  : 'text-[#506159] hover:text-[#14201B]'
-              }`}
-            >
-              Daftar Desa Baru
-            </button>
-          </div>
 
           {error && (
             <div className="mb-5 p-3.5 rounded-lg bg-[#FEF2F2] border border-[#F5C2C2] text-xs text-[#991B1B] leading-relaxed">
@@ -163,173 +79,40 @@ export function LoginView({
             </div>
           )}
 
-          {mode === 'login' ? (
-            <form onSubmit={(e) => void handleLoginSubmit(e)} className="space-y-4">
-              <div>
-                <label
-                  htmlFor="login-username"
-                  className="block text-xs font-medium text-[#42524B] mb-1.5"
-                >
-                  User (Nama Desa)
-                </label>
-                <input
-                  id="login-username"
-                  type="text"
-                  required
-                  autoComplete="username"
-                  value={username}
-                  onChange={(e) => setUsername(e.target.value)}
-                  placeholder="Contoh: Bringin atau Desa Bringin"
-                  className="w-full px-3.5 py-2.5 text-sm border border-[#CBD5D0] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#14452F]/20 focus:border-[#14452F]"
-                />
-                {previewSlug && !username.includes('@') && (
-                  <p className="text-[11px] text-[#60726A] mt-1 font-mono">
-                    ID Akun: {previewSlug}
-                  </p>
-                )}
-              </div>
+          <button
+            type="button"
+            onClick={() => void onSignIn()}
+            disabled={loading}
+            className="w-full flex items-center justify-center gap-3 px-5 py-3 rounded-lg bg-[#14452F] text-white text-sm font-medium hover:bg-[#0F3524] transition-colors disabled:opacity-60 cursor-pointer"
+          >
+            <svg
+              className="w-4 h-4 shrink-0 bg-white rounded-full p-0.5"
+              viewBox="0 0 24 24"
+              aria-hidden="true"
+            >
+              <path
+                fill="#4285F4"
+                d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
+              />
+              <path
+                fill="#34A853"
+                d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
+              />
+              <path
+                fill="#FBBC05"
+                d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"
+              />
+              <path
+                fill="#EA4335"
+                d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"
+              />
+            </svg>
+            <span>{loading ? 'Menghubungkan akun...' : 'Masuk dengan Email Google'}</span>
+          </button>
 
-              <div>
-                <label
-                  htmlFor="login-password"
-                  className="block text-xs font-medium text-[#42524B] mb-1.5"
-                >
-                  Password (Kode Desa)
-                </label>
-                <div className="relative">
-                  <input
-                    id="login-password"
-                    type={showPassword ? 'text' : 'password'}
-                    required
-                    autoComplete="current-password"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder="Contoh: 3322.14.2001 atau 3322142001"
-                    className="w-full pl-3.5 pr-10 py-2.5 text-sm font-mono border border-[#CBD5D0] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#14452F]/20 focus:border-[#14452F]"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword((prev) => !prev)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-[#60726A] hover:text-[#14201B]"
-                    aria-label={showPassword ? 'Sembunyikan password' : 'Tampilkan password'}
-                  >
-                    {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                  </button>
-                </div>
-              </div>
-
-              <button
-                type="submit"
-                disabled={loading || !username.trim() || !password.trim()}
-                className="w-full flex items-center justify-center gap-2 px-5 py-3 rounded-lg bg-[#14452F] text-white text-sm font-medium hover:bg-[#0F3524] transition-colors disabled:opacity-60 cursor-pointer"
-              >
-                <LogIn className="w-4 h-4" />
-                <span>{loading ? 'Memeriksa akun...' : 'Masuk ke Aplikasi'}</span>
-              </button>
-
-              <p className="text-xs text-center text-[#506159] pt-1">
-                Belum pernah masuk?{' '}
-                <button
-                  type="button"
-                  onClick={() => switchMode('register')}
-                  className="font-semibold text-[#14452F] hover:underline cursor-pointer"
-                >
-                  Daftarkan Desa Baru
-                </button>
-              </p>
-            </form>
-          ) : (
-            <form onSubmit={(e) => void handleRegisterSubmit(e)} className="space-y-3.5">
-              <div>
-                <label
-                  htmlFor="reg-desa"
-                  className="block text-xs font-medium text-[#42524B] mb-1"
-                >
-                  Nama Desa (User Login) *
-                </label>
-                <input
-                  id="reg-desa"
-                  type="text"
-                  required
-                  value={regNamaDesa}
-                  onChange={(e) => setRegNamaDesa(e.target.value)}
-                  placeholder="Contoh: Bringin"
-                  className="w-full px-3.5 py-2.5 text-sm border border-[#CBD5D0] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#14452F]/20 focus:border-[#14452F]"
-                />
-              </div>
-
-              <div>
-                <label
-                  htmlFor="reg-kode"
-                  className="block text-xs font-medium text-[#42524B] mb-1"
-                >
-                  Kode Desa (Password Login, min. 6 karakter) *
-                </label>
-                <div className="relative">
-                  <input
-                    id="reg-kode"
-                    type={showPassword ? 'text' : 'password'}
-                    required
-                    minLength={6}
-                    value={regKodeDesa}
-                    onChange={(e) => setRegKodeDesa(e.target.value)}
-                    placeholder="Contoh: 3322.14.2001"
-                    className="w-full pl-3.5 pr-10 py-2.5 text-sm font-mono border border-[#CBD5D0] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#14452F]/20 focus:border-[#14452F]"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword((prev) => !prev)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-[#60726A] hover:text-[#14201B]"
-                    aria-label={showPassword ? 'Sembunyikan kode desa' : 'Tampilkan kode desa'}
-                  >
-                    {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                  </button>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-medium text-[#42524B] mb-1">
-                    Kecamatan
-                  </label>
-                  <input
-                    type="text"
-                    value={regKecamatan}
-                    onChange={(e) => setRegKecamatan(e.target.value)}
-                    className="w-full px-3 py-2 text-sm border border-[#CBD5D0] rounded-lg focus:outline-none focus:border-[#14452F]"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-[#42524B] mb-1">
-                    Kabupaten
-                  </label>
-                  <input
-                    type="text"
-                    value={regKabupaten}
-                    onChange={(e) => setRegKabupaten(e.target.value)}
-                    className="w-full px-3 py-2 text-sm border border-[#CBD5D0] rounded-lg focus:outline-none focus:border-[#14452F]"
-                  />
-                </div>
-              </div>
-
-              <button
-                type="submit"
-                disabled={loading || !regNamaDesa.trim() || regKodeDesa.trim().length < 6}
-                className="w-full flex items-center justify-center gap-2 px-5 py-3 rounded-lg bg-[#14452F] text-white text-sm font-medium hover:bg-[#0F3524] transition-colors disabled:opacity-60 cursor-pointer"
-              >
-                <UserPlus className="w-4 h-4" />
-                <span>{loading ? 'Mendaftarkan desa...' : 'Daftar & Masuk'}</span>
-              </button>
-
-              <p className="text-[11px] text-[#60726A] flex items-start gap-1.5 leading-relaxed">
-                <KeyRound className="w-3.5 h-3.5 shrink-0 mt-0.5 text-[#14452F]" />
-                <span>
-                  Data desa otomatis dibuat setelah registrasi. Gunakan Nama Desa &amp; Kode Desa
-                  yang sama saat login berikutnya.
-                </span>
-              </p>
-            </form>
-          )}
+          <p className="text-[11px] text-[#60726A] text-center mt-3 leading-relaxed">
+            Identitas dan data desa dapat dikelola di menu Data Desa setelah berhasil masuk.
+          </p>
 
           <div className="mt-8 pt-6 border-t border-[#E5EBE8] space-y-3">
             <div className="flex items-start gap-3">
